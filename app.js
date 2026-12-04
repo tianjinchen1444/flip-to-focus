@@ -16,6 +16,8 @@
     SENSOR_LOST_MS: 2000,  // no motion events for this long while focusing = pause
     TRIAL_MS: 8000,        // accuracy trial: wait this long, then record the detected state
     TICK_MS: 200,
+    LONG_FOCUS_MS: 90 * 60000, // one unbroken focus stretch this long = suggest a long break (see Report references)
+    REPORT_MIN_SESSIONS: 3,    // fewer saved sessions than this: the report asks for more data
   };
 
   const KEYS = {
@@ -52,6 +54,7 @@
   let trialRunning = false;
   let lastSensorChange = null;
   let feedbackForPause = 0; // pause segment index that already got feedback
+  let nudgedSegment = -1;   // focus segment that already got the long-focus beep
 
   /* ---------------- formatting ---------------- */
 
@@ -177,7 +180,14 @@
     }
 
     let hint;
-    if (state.status === 'running') hint = 'Focusing. Pick up the phone to pause.';
+    const current = state.segments[state.segments.length - 1];
+    const longNow = state.status === 'running' && current && current.type === 'focus' && current.durationMs >= APP.LONG_FOCUS_MS;
+    if (longNow && nudgedSegment !== current.index) {
+      nudgedSegment = current.index;
+      beep(true);
+    }
+    if (longNow) hint = `${Math.floor(current.durationMs / 60000)} min without a break. A 20–30 min break now helps you recover.`;
+    else if (state.status === 'running') hint = 'Focusing. Pick up the phone to pause.';
     else if (state.status === 'stopped') hint = 'Session ended and saved.';
     else if (r.state === 'unknown') hint = 'Waiting for motion data…';
     else if (r.state === 'face-down') hint = countdown ? `${state.status === 'paused' ? 'Resuming' : 'Starting'} in ${countdown}…` : 'Hold still…';
@@ -313,6 +323,153 @@
     });
     $('h-chart').replaceChildren(svg);
     tip.textContent = chartSel != null ? describe(days[chartSel]) : 'Tap a day to see its minutes.';
+  }
+
+  /* ---------------- rendering: focus report ---------------- */
+
+  const cite = (...n) => n.map((i) => `<sup class="c"><a href="#ref-${i}">[${i}]</a></sup>`).join('');
+  const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const mins = (ms) => Math.max(0, Math.round(ms / 60000));
+  const DAYPARTS = [
+    { name: 'Morning', test: (hr) => hr >= 5 && hr < 12 },
+    { name: 'Afternoon', test: (hr) => hr >= 12 && hr < 17 },
+    { name: 'Evening', test: (hr) => hr >= 17 && hr < 22 },
+    { name: 'Late night', test: (hr) => hr >= 22 || hr < 5 },
+  ];
+
+  function hbars(rows, unit = 'min') {
+    const max = Math.max(1, ...rows.map((r) => r.value));
+    return `<div class="hbars">${rows.map((r) => `<div class="hbar"><span class="name">${esc(r.name)}</span>
+      <span class="track"><span class="fill ${r.cls || ''}" style="width:${(r.value / max) * 100}%"></span></span>
+      <span class="val">${r.label != null ? r.label : `${r.value} ${unit}`}</span></div>`).join('')}</div>`;
+  }
+
+  function question(num, title, answer, body = '', note = '') {
+    return `<section class="q"><div class="q-num">Question ${num}</div><h3>${title}</h3>
+      <p class="q-answer">${answer}</p>${body}${note ? `<p class="q-note">${note}</p>` : ''}</section>`;
+  }
+
+  function renderReport() {
+    const box = $('report-body');
+    const sessions = history.map((h) => ({ start: new Date(h.state.startedAt), m: metrics(h.state, h.causes) }))
+      .filter((x) => x.m.focusMs > 0)
+      .sort((a, b) => a.start - b.start);
+    const n = sessions.length;
+
+    if (n < APP.REPORT_MIN_SESSIONS) {
+      box.innerHTML = `<div class="card need"><div class="big">${n} / ${APP.REPORT_MIN_SESSIONS}</div>
+        <p class="q-answer">Need more sessions. Finish at least ${APP.REPORT_MIN_SESSIONS} focus sessions and this page will show what your data says.</p></div>`;
+      return;
+    }
+
+    // Q1: how long until the first pause?
+    const withPause = sessions.filter((x) => x.m.pauseCount > 0);
+    const firstMed = withPause.length ? median(withPause.map((x) => x.m.firstFocusMs)) : null;
+    const recent = sessions.slice(-8);
+    const colMax = Math.max(1, ...recent.map((x) => x.m.firstFocusMs));
+    const q1 = question(1, 'How long before I get distracted?',
+      firstMed == null
+        ? 'You have not picked up the phone during any session yet.'
+        : `You usually pick up your phone after about <strong>${Math.max(1, mins(firstMed))} min</strong> of focus (median of ${withPause.length} sessions).`,
+      `<div class="cols">${recent.map((x) => `<div class="col"><span>${mins(x.m.firstFocusMs)}</span><i style="height:${(x.m.firstFocusMs / colMax) * 80}%"></i></div>`).join('')}</div>
+       <div class="cols-axis"><span>Older</span><span>Minutes before the first pause, last ${recent.length} sessions</span><span>Newer</span></div>`);
+
+    // Q2: what interrupts me?
+    const brief = sessions.reduce((t, x) => t + x.m.brief, 0);
+    const breaks = sessions.reduce((t, x) => t + x.m.breaks, 0);
+    const pausesAll = brief + breaks;
+    const counts = {};
+    sessions.forEach((x) => x.m.feedback.forEach((f) => { counts[f.label] = (counts[f.label] || 0) + 1; }));
+    const labelled = Object.values(counts).reduce((a, b) => a + b, 0);
+    const briefPct = pausesAll ? Math.round((brief / pausesAll) * 100) : 0;
+    let q2Body = '';
+    if (pausesAll) {
+      q2Body += `<div class="split"><span class="p" style="flex:${brief || 0.0001}"></span><span class="f" style="flex:${breaks || 0.0001}"></span></div>`;
+      q2Body += hbars([
+        { name: 'Brief (< 1 min)', value: brief, label: `${brief}`, cls: 'p' },
+        { name: 'Breaks', value: breaks, label: `${breaks}` },
+      ]);
+    }
+    if (labelled) {
+      q2Body += '<p class="q-note">What you said you were doing:</p>' + hbars(
+        Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ name: FEEDBACK_LABEL[k] || k, value: v, label: `${v}` })),
+      );
+    }
+    const topLabel = labelled ? Object.entries(counts).sort((a, b) => b[1] - a[1])[0] : null;
+    const q2 = question(2, 'What interrupts me?',
+      pausesAll === 0
+        ? 'No pauses recorded yet.'
+        : `<strong>${briefPct}%</strong> of your ${pausesAll} pauses were brief interruptions under 1 minute${briefPct >= 60 ? ', mostly quick phone checks' : ''}.`
+          + (topLabel ? ` When you told the app, it was most often "${esc(FEEDBACK_LABEL[topLabel[0]] || topLabel[0])}".` : ''),
+      q2Body, labelled ? '' : 'Tap a reason while paused to see what interrupts you.');
+
+    // Q3: when do I focus best?
+    const parts = DAYPARTS.map((p) => {
+      const xs = sessions.filter((x) => p.test(x.start.getHours()));
+      return { name: p.name, n: xs.length, avg: xs.length ? xs.reduce((t, x) => t + x.m.longestFocusMs, 0) / xs.length : 0 };
+    }).filter((p) => p.n);
+    const best = parts.reduce((a, b) => (b.avg > a.avg ? b : a), parts[0]);
+    const q3 = question(3, 'When do I focus best?',
+      parts.length < 2
+        ? `All your sessions so far were in the ${best.name.toLowerCase()}. Study at another time of day to compare.`
+        : `Your longest unbroken stretches come in the <strong>${best.name.toLowerCase()}</strong> (about ${mins(best.avg)} min on average).`,
+      hbars(parts.map((p) => ({ name: p.name, value: mins(p.avg), label: `${mins(p.avg)} min`, cls: p === best && parts.length > 1 ? 'best' : '' }))),
+      'Average longest focus stretch per session, by the time the session started.');
+
+    // Q4: am I improving?
+    const longest = sessions.map((x) => x.m.longestFocusMs);
+    let trend = 'Keep going: after 4 sessions this compares your earlier and later sessions.';
+    if (n >= 4) {
+      const half = Math.floor(n / 2);
+      const early = longest.slice(0, half).reduce((a, b) => a + b, 0) / half;
+      const late = longest.slice(n - half).reduce((a, b) => a + b, 0) / half;
+      const pauseEarly = sessions.slice(0, half).reduce((t, x) => t + x.m.pauseCount, 0) / half;
+      const pauseLate = sessions.slice(n - half).reduce((t, x) => t + x.m.pauseCount, 0) / half;
+      const diff = mins(late) - mins(early);
+      trend = diff > 0
+        ? `Yes. Your longest stretch grew from about <strong>${mins(early)} to ${mins(late)} min</strong> between your earlier and later sessions.`
+        : diff < 0
+          ? `Not yet. Your longest stretch dropped from about <strong>${mins(early)} to ${mins(late)} min</strong> between your earlier and later sessions.`
+          : `Steady. Your longest stretch stayed at about <strong>${mins(late)} min</strong>.`;
+      trend += ` Pauses per session went from ${pauseEarly.toFixed(1)} to ${pauseLate.toFixed(1)}.`;
+    }
+    const trendRecent = sessions.slice(-10);
+    const tMax = Math.max(1, ...trendRecent.map((x) => x.m.longestFocusMs));
+    const q4 = question(4, 'Am I improving?', trend,
+      `<div class="cols">${trendRecent.map((x) => `<div class="col"><span>${mins(x.m.longestFocusMs)}</span><i class="${x.m.longestFocusMs >= APP.LONG_FOCUS_MS ? 'long' : ''}" style="height:${(x.m.longestFocusMs / tMax) * 80}%"></i></div>`).join('')}</div>
+       <div class="cols-axis"><span>Older</span><span>Longest stretch (min), last ${trendRecent.length} sessions</span><span>Newer</span></div>`,
+      'Orange columns are stretches of 90 minutes or more without a pause.');
+
+    // Recommendation: the first rule that fits
+    const last5 = sessions.slice(-5);
+    const longCount = last5.filter((x) => x.m.longestFocusMs >= APP.LONG_FOCUS_MS).length;
+    let rec;
+    if (longCount >= 2 || (longCount >= 1 && last5.length < 3)) {
+      rec = {
+        title: 'Cap each focus block at about 90 minutes, then take a 20–30 minute break.',
+        why: `${longCount} of your last ${last5.length} sessions had a stretch of 90 minutes or more without a pause. Attention and performance drop the longer a demanding task runs${cite(3)}, people tend to work in roughly 90-minute cycles${cite(1)}, experts practise in sessions of about an hour with rests${cite(2)}, and a 20–30 minute break restored students' test scores${cite(5)}.`,
+      };
+    } else if (firstMed != null && firstMed < 25 * 60000) {
+      const block = Math.max(10, Math.floor(mins(firstMed) / 5) * 5);
+      rec = {
+        title: `Try ${block}-minute focus blocks with a short planned break after each.`,
+        why: `You usually pick up the phone after about ${Math.max(1, mins(firstMed))} min. Planning a break just before that point keeps the break your choice, and short planned breaks help people stay on task${cite(4)}.`,
+      };
+    } else if (pausesAll && briefPct >= 60) {
+      rec = {
+        title: 'Put the phone out of reach for your next session.',
+        why: `${briefPct}% of your pauses were under a minute: quick checks rather than real breaks. Being near a phone draws attention even when you do not use it, so distance removes the trigger.`,
+      };
+    } else {
+      rec = {
+        title: 'Your routine looks steady. Keep blocks under about 90 minutes.',
+        why: `You focus for a good while before pausing. Longer than about 90 minutes without a rest, performance tends to slip${cite(1, 3)}, so plan a real break before that point.`,
+      };
+    }
+    const recHtml = `<div class="rec"><div class="rec-kicker">What to try next</div><div class="rec-title">${rec.title}</div><p>${rec.why}</p></div>`;
+
+    box.innerHTML = recHtml + q1 + q2 + q3 + q4
+      + `<p class="fine">Based on ${n} sessions saved on this phone${settings.participant ? ` (participant ${esc(settings.participant)})` : ''}.</p>`;
   }
 
   function renderHistory() {
@@ -575,10 +732,11 @@
 
   function showView(name) {
     view = name;
-    ['timer', 'history', 'tools'].forEach((v) => { $(`view-${v}`).hidden = v !== name; });
+    ['timer', 'history', 'report', 'tools'].forEach((v) => { $(`view-${v}`).hidden = v !== name; });
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === name));
     if (name === 'history') renderHistory();
     if (name === 'tools') renderTrials();
+    if (name === 'report') renderReport();
     window.scrollTo(0, 0);
   }
 

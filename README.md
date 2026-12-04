@@ -15,6 +15,7 @@ One iPhone web page that joins the team's pieces:
 - **Session durations.** Focus count and minutes, pause count and minutes, and each segment in the Timeline.
 - **Brief interruptions vs. longer breaks.** Pauses under 1 minute are "brief", longer ones "breaks" (`BRIEF_PAUSE_MS` in `app.js`). While paused, the user can tap *Still focusing / Taking a break / Sleeping / Other* (`focusTimer.addFeedback`).
 - **Reflect on study patterns.** The Patterns tab lists past sessions and notes, e.g. how many pauses were brief and after how many minutes the first pause usually comes.
+- **Focus Report: what the data tells us.** The Report tab answers four questions from saved sessions (how long before the first pause, what interrupts you, which time of day gives the longest stretches, whether stretches are getting longer) and gives one suggestion. If 2 of the last 5 sessions had a 90-minute stretch without a pause, it suggests 90-minute blocks with a 20–30 minute break, citing the time-on-task and break research listed on the page. During a session, the timer beeps once and shows a break hint after 90 minutes without a pause. It needs at least 3 sessions.
 - **O1: real accuracy numbers.** Tools → Accuracy test: pick a surface, tap a test, place the phone. After 8 s it records expected vs. detected and beeps. It shows accuracy, a confusion matrix, and per-surface results. Export as CSV.
 - **Exports:** sessions CSV/JSON (Patterns) and trials CSV (Tools), named with the participant ID.
 

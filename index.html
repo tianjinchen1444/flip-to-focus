@@ -103,6 +103,24 @@
       <button id="clear-history" class="btn text-danger" type="button">Clear history</button>
     </section>
 
+    <!-- Focus Report: what the data tells us -->
+    <section id="view-report" class="view" hidden>
+      <h2 class="page-title">Focus Report</h2>
+      <p class="fine report-intro">What your sessions on this phone say about how you focus, and one thing to try next.</p>
+      <div id="report-body"></div>
+      <div class="card refs">
+        <h3>Research behind the advice</h3>
+        <ol>
+          <li id="ref-1">Kleitman, N. (1982). Basic rest-activity cycle: 22 years later. <i>Sleep</i>, 5(4), 311–317.</li>
+          <li id="ref-2">Ericsson, K. A., Krampe, R. T., &amp; Tesch-Römer, C. (1993). The role of deliberate practice in the acquisition of expert performance. <i>Psychological Review</i>, 100(3), 363–406.</li>
+          <li id="ref-3">Warm, J. S., Parasuraman, R., &amp; Matthews, G. (2008). Vigilance requires hard mental work and is stressful. <i>Human Factors</i>, 50(3), 433–441.</li>
+          <li id="ref-4">Ariga, A., &amp; Lleras, A. (2011). Brief and rare mental "breaks" keep you focused. <i>Cognition</i>, 118(3), 439–443.</li>
+          <li id="ref-5">Sievertsen, H. H., Gino, F., &amp; Piovesan, M. (2016). Cognitive fatigue influences students' performance on standardized tests. <i>PNAS</i>, 113(10), 2621–2624.</li>
+        </ol>
+        <p class="fine">The 90-minute limit is a rule of thumb drawn from these studies, not a measured limit for you. The app measures when the phone is face-down, not how well you concentrate.</p>
+      </div>
+    </section>
+
     <!-- Tools: participant ID, live readings, accuracy trials (O1) -->
     <section id="view-tools" class="view" hidden>
       <h2 class="page-title">Study tools</h2>
@@ -169,6 +187,9 @@
     </button>
     <button type="button" class="tab" data-view="history">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Patterns
+    </button>
+    <button type="button" class="tab" data-view="report">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>Report
     </button>
     <button type="button" class="tab" data-view="tools">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>Tools
