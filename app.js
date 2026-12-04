@@ -325,9 +325,65 @@
     tip.textContent = chartSel != null ? describe(days[chartSel]) : 'Tap a day to see its minutes.';
   }
 
+  /* ---------------- sample data for demos ---------------- */
+
+  // Made-up but realistic sessions over the past week, marked demo: true.
+  // Each entry: [days ago, start hour, minutes alternating focus/pause, feedback labels]
+  const DEMO_SESSIONS = [
+    [6, 9, [22, 0.5, 18, 6, 15], ['focusing']],
+    [5, 15, [17, 0.4, 25, 0.6, 20], ['focusing']],
+    [5, 20, [35, 0.3, 42, 12, 30], ['focusing', 'break']],
+    [4, 21, [96, 25, 38], ['break']],
+    [3, 10, [28, 0.5, 33, 9, 24], ['focusing', 'break']],
+    [2, 20, [112, 0.6, 31], ['focusing']],
+    [1, 14, [26, 0.7, 30, 15, 22], ['other']],
+    [0, 19, [45, 0.4, 52, 20, 35], ['focusing', 'break']],
+  ];
+
+  function makeDemoEntry([daysAgo, hour, minutes, labels]) {
+    const start = new Date();
+    start.setDate(start.getDate() - daysAgo);
+    start.setHours(hour, 7 * daysAgo % 50, 0, 0);
+    let t = start.getTime();
+    const counts = { focus: 0, pause: 0 };
+    const segments = minutes.map((min, i) => {
+      const type = i % 2 ? 'pause' : 'focus';
+      counts[type] += 1;
+      const durationMs = Math.round(min * 60000);
+      const seg = { index: i + 1, type, number: counts[type], startedAt: new Date(t).toISOString(),
+        endedAt: new Date(t + durationMs).toISOString(), durationMs, minutes: durationMs / 60000, isActive: false };
+      t += durationMs;
+      return seg;
+    });
+    const pauses = segments.filter((x) => x.type === 'pause');
+    const feedback = labels.slice(0, pauses.length).map((label, i) => ({
+      id: i + 1, label, note: label === 'other' ? 'phone call' : '', pauseIndex: pauses[i].index, recordedAt: pauses[i].startedAt,
+    }));
+    const sum = (type) => segments.filter((x) => x.type === type).reduce((a, x) => a + x.durationMs, 0);
+    const state = {
+      status: 'stopped', startedAt: start.toISOString(), stoppedAt: new Date(t).toISOString(),
+      focusMs: sum('focus'), pauseMs: sum('pause'), focusMinutes: sum('focus') / 60000, pauseMinutes: sum('pause') / 60000,
+      focusCount: counts.focus, pauseCount: counts.pause, segments, feedback,
+    };
+    return { id: `demo-${state.startedAt}`, demo: true, participant: 'sample', savedAt: state.stoppedAt, causes: {}, state };
+  }
+
+  function loadDemo() {
+    history = history.filter((x) => !x.demo).concat(DEMO_SESSIONS.map(makeDemoEntry))
+      .sort((a, b) => new Date(b.state.startedAt) - new Date(a.state.startedAt));
+    store.set(KEYS.history, history);
+    toast('Sample data added');
+  }
+
+  function clearDemo() {
+    const before = history.length;
+    history = history.filter((x) => !x.demo);
+    store.set(KEYS.history, history);
+    toast(before === history.length ? 'No sample data to remove' : 'Sample data removed');
+  }
+
   /* ---------------- rendering: focus report ---------------- */
 
-  const cite = (...n) => n.map((i) => `<sup class="c"><a href="#ref-${i}">[${i}]</a></sup>`).join('');
   const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   const mins = (ms) => Math.max(0, Math.round(ms / 60000));
   const DAYPARTS = [
@@ -447,13 +503,13 @@
     if (longCount >= 2 || (longCount >= 1 && last5.length < 3)) {
       rec = {
         title: 'Cap each focus block at about 90 minutes, then take a 20–30 minute break.',
-        why: `${longCount} of your last ${last5.length} sessions had a stretch of 90 minutes or more without a pause. Attention and performance drop the longer a demanding task runs${cite(3)}, people tend to work in roughly 90-minute cycles${cite(1)}, experts practise in sessions of about an hour with rests${cite(2)}, and a 20–30 minute break restored students' test scores${cite(5)}.`,
+        why: `${longCount} of your last ${last5.length} sessions had a stretch of 90 minutes or more without a pause. Attention and performance drop the longer a demanding task runs, people tend to work in roughly 90-minute cycles, experts practise in sessions of about an hour with rests, and a 20–30 minute break restored students' test scores.`,
       };
     } else if (firstMed != null && firstMed < 25 * 60000) {
       const block = Math.max(10, Math.floor(mins(firstMed) / 5) * 5);
       rec = {
         title: `Try ${block}-minute focus blocks with a short planned break after each.`,
-        why: `You usually pick up the phone after about ${Math.max(1, mins(firstMed))} min. Planning a break just before that point keeps the break your choice, and short planned breaks help people stay on task${cite(4)}.`,
+        why: `You usually pick up the phone after about ${Math.max(1, mins(firstMed))} min. Planning a break just before that point keeps the break your choice, and short planned breaks help people stay on task.`,
       };
     } else if (pausesAll && briefPct >= 60) {
       rec = {
@@ -463,13 +519,13 @@
     } else {
       rec = {
         title: 'Your routine looks steady. Keep blocks under about 90 minutes.',
-        why: `You focus for a good while before pausing. Longer than about 90 minutes without a rest, performance tends to slip${cite(1, 3)}, so plan a real break before that point.`,
+        why: `You focus for a good while before pausing. Longer than about 90 minutes without a rest, performance tends to slip, so plan a real break before that point.`,
       };
     }
     const recHtml = `<div class="rec"><div class="rec-kicker">What to try next</div><div class="rec-title">${rec.title}</div><p>${rec.why}</p></div>`;
 
     box.innerHTML = recHtml + q1 + q2 + q3 + q4
-      + `<p class="fine">Based on ${n} sessions saved on this phone${settings.participant ? ` (participant ${esc(settings.participant)})` : ''}.</p>`;
+      + `<p class="fine">Based on ${n} sessions saved on this phone${history.some((x) => x.demo) ? ', including sample data' : ''}${settings.participant ? ` (participant ${esc(settings.participant)})` : ''}.</p>`;
   }
 
   function renderHistory() {
@@ -628,7 +684,7 @@
   function sessionsCsv() {
     const header = ['session_start', 'session_stop', 'participant', 'focus_min', 'focus_count', 'pause_min', 'pause_count',
       'brief_pauses', 'breaks', 'longest_focus_min', 'first_pause_after_min', 'pauses_from_leaving_page', 'feedback'];
-    const rows = history.map((h) => {
+    const rows = history.filter((h) => !h.demo).map((h) => {
       const m = metrics(h.state, h.causes);
       return [h.state.startedAt, h.state.stoppedAt, h.participant, (m.focusMs / 60000).toFixed(2), m.focusCount,
         (m.pauseMs / 60000).toFixed(2), m.pauseCount, m.brief, m.breaks, (m.longestFocusMs / 60000).toFixed(2),
@@ -734,6 +790,9 @@
     view = name;
     ['timer', 'history', 'report', 'tools'].forEach((v) => { $(`view-${v}`).hidden = v !== name; });
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === name));
+    const hasDemo = history.some((h) => h.demo);
+    $('h-demo-note').hidden = !hasDemo;
+    $('r-demo-note').hidden = !hasDemo;
     if (name === 'history') renderHistory();
     if (name === 'tools') renderTrials();
     if (name === 'report') renderReport();
@@ -852,11 +911,13 @@
       }
     });
 
-    $('export-csv').addEventListener('click', () => (history.length ? saveFile('sessions.csv', sessionsCsv(), 'text/csv') : toast('No sessions yet')));
+    $('demo-load').addEventListener('click', loadDemo);
+    $('demo-clear').addEventListener('click', clearDemo);
+    $('export-csv').addEventListener('click', () => (history.some((h) => !h.demo) ? saveFile('sessions.csv', sessionsCsv(), 'text/csv') : toast('No sessions yet')));
     $('export-json').addEventListener('click', () => {
-      if (!history.length) return toast('No sessions yet');
+      if (!history.some((h) => !h.demo)) return toast('No sessions yet');
       const data = { schemaVersion: 'app-1', exportedAt: new Date().toISOString(), timerVersion: timer.version,
-        config: { sensor: sensor.CONFIG, app: APP }, sessions: history };
+        config: { sensor: sensor.CONFIG, app: APP }, sessions: history.filter((h) => !h.demo) };
       return saveFile('sessions.json', JSON.stringify(data, null, 2), 'application/json');
     });
     $('clear-history').addEventListener('click', () => {

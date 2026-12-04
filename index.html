@@ -80,6 +80,7 @@
     <!-- History -->
     <section id="view-history" class="view" hidden>
       <h2 class="page-title">Your study patterns</h2>
+      <div id="h-demo-note" class="banner demo-note" hidden>Showing sample data for the demo. Remove it in Tools → Sample data.</div>
       <div class="stats">
         <div class="stat"><span class="stat-label">Sessions</span><span id="h-sessions" class="stat-num">0</span></div>
         <div class="stat"><span class="stat-label">Avg focus</span><span id="h-avg-focus" class="stat-num">0m</span></div>
@@ -107,18 +108,9 @@
     <section id="view-report" class="view" hidden>
       <h2 class="page-title">Focus Report</h2>
       <p class="fine report-intro">What your sessions on this phone say about how you focus, and one thing to try next.</p>
+      <div id="r-demo-note" class="banner demo-note" hidden>Showing sample data for the demo. Remove it in Tools → Sample data.</div>
       <div id="report-body"></div>
-      <div class="card refs">
-        <h3>Research behind the advice</h3>
-        <ol>
-          <li id="ref-1">Kleitman, N. (1982). Basic rest-activity cycle: 22 years later. <i>Sleep</i>, 5(4), 311–317.</li>
-          <li id="ref-2">Ericsson, K. A., Krampe, R. T., &amp; Tesch-Römer, C. (1993). The role of deliberate practice in the acquisition of expert performance. <i>Psychological Review</i>, 100(3), 363–406.</li>
-          <li id="ref-3">Warm, J. S., Parasuraman, R., &amp; Matthews, G. (2008). Vigilance requires hard mental work and is stressful. <i>Human Factors</i>, 50(3), 433–441.</li>
-          <li id="ref-4">Ariga, A., &amp; Lleras, A. (2011). Brief and rare mental "breaks" keep you focused. <i>Cognition</i>, 118(3), 439–443.</li>
-          <li id="ref-5">Sievertsen, H. H., Gino, F., &amp; Piovesan, M. (2016). Cognitive fatigue influences students' performance on standardized tests. <i>PNAS</i>, 113(10), 2621–2624.</li>
-        </ol>
-        <p class="fine">The 90-minute limit is a rule of thumb drawn from these studies, not a measured limit for you. The app measures when the phone is face-down, not how well you concentrate.</p>
-      </div>
+      <p class="fine">The 90-minute limit is a rule of thumb from research on mental fatigue, not a measured limit for you. The app measures when the phone is face-down, not how well you concentrate.</p>
     </section>
 
     <!-- Tools: participant ID, live readings, accuracy trials (O1) -->
@@ -130,6 +122,15 @@
           <span>Participant ID (added to exports)</span>
           <input id="participant" type="text" autocomplete="off" placeholder="e.g. P01">
         </label>
+      </div>
+
+      <div class="card">
+        <h3>Sample data</h3>
+        <p class="fine">Adds 8 made-up sessions from the past week so Patterns and Report have something to show in a demo. They are labelled as sample data, left out of exports, and removed with one tap. Your real sessions are kept.</p>
+        <div class="row">
+          <button id="demo-load" class="btn" type="button">Add sample data</button>
+          <button id="demo-clear" class="btn" type="button">Remove sample data</button>
+        </div>
       </div>
 
       <div class="card">
